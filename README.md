@@ -1,82 +1,54 @@
-# token-budget-py
+# agent-context-builder
 
-[![PyPI](https://img.shields.io/pypi/v/token-budget-py.svg)](https://pypi.org/project/token-budget-py/)
-[![Python](https://img.shields.io/pypi/pyversions/token-budget-py.svg)](https://pypi.org/project/token-budget-py/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-
-**Thread-safe shared token + USD budget for concurrent LLM tasks.**
-
-Fan-out workloads — agents, parallel summarizers, batch evals — race many
-tasks to consume from one shared budget. This library is a small,
-zero-dependency counter with two axes (tokens, USD) that returns
-`BudgetExceeded` when a record would push past a configured cap.
-
-Sibling to the Rust crate
-[`token-budget-pool`](https://crates.io/crates/token-budget-pool).
+Compose LLM system prompts from named, togglable sections with variable substitution. Zero dependencies.
 
 ## Install
 
 ```bash
-pip install token-budget-py
+pip install agent-context-builder
 ```
 
-## Use
+## Usage
 
 ```python
-from token_budget import BudgetPool, BudgetExceeded
+from agent_context_builder import ContextBuilder
 
-pool = BudgetPool(token_cap=1_000_000, usd_cap=10.0)
+builder = ContextBuilder()
+builder.add("role", "You are a research assistant.")
+builder.add("context", "Topic: {{topic}}")
+builder.add("format", "Always start with 'Summary:'.")
 
-try:
-    pool.record(tokens=1200, usd=0.0036)
-except BudgetExceeded as e:
-    # tell this worker to skip
-    print(f"out of budget: {e}")
+# Build with variable substitution
+prompt = builder.build(topic="quantum computing")
+# "You are a research assistant.\n\nTopic: quantum computing\n\nAlways start with 'Summary:'."
+
+# Enable/disable sections dynamically
+builder.disable("context")
+prompt = builder.build()
+# "You are a research assistant.\n\nAlways start with 'Summary:'."
 ```
 
-Two-phase commit (reserve before the LLM call, commit the actual usage):
+## API
 
 ```python
-with pool.reserve(tokens=2000, usd=0.012) as r:
-    result = call_llm(prompt)
-    r.commit(tokens=result.usage.total_tokens, usd=result.cost_usd)
+builder.add("name", "content", enabled=True, priority=0)
+builder.disable("name")
+builder.enable("name")
+builder.toggle("name")
+builder.set_content("name", "new content")
+builder.remove("name")
+
+builder.build(**kwargs)           # render to string
+builder.to_system_message(**kwargs)  # {"role": "system", "content": ...}
+
+builder.has("name")
+builder.names(enabled_only=False)
+builder.count(enabled_only=False)
+builder.preview()
+builder.copy()
+builder.reset()
 ```
 
-If the `with` block exits without `r.commit()` (e.g. the LLM call raised),
-the reservation is auto-released — no orphaned slots.
+## Zero dependencies
 
-Either axis is optional:
-
-```python
-only_tokens = BudgetPool(token_cap=500_000)        # USD unbounded
-only_usd    = BudgetPool(usd_cap=5.0)              # tokens unbounded
-unbounded   = BudgetPool()                         # both unbounded (counter only)
-```
-
-Atomic read of current state:
-
-```python
-snap = pool.snapshot()
-snap.tokens_used         # 1200
-snap.usd_remaining       # 9.9964
-snap.tokens_remaining    # 998800 (cap - used - reserved)
-```
-
-## What it does NOT do
-
-- No async runtime lock-in. Works under `asyncio`, `trio`, threads, sync.
-  The internal lock is a plain `threading.Lock` (held only for the
-  microseconds of a counter update).
-- No HTTP. Doesn't talk to any LLM provider.
-- No cost calculation. Wrap a cost calculator that returns USD per call
-  and feed the result into `record`. (See `claude-cost`, `openai-cost`,
-  `gemini-cost`, `bedrock-cost` on crates.io for Rust cost calculators
-  with the same authorship.)
-- No persistence. Counts live in process. For multi-process / multi-host
-  budgets, wrap a Redis or DB increment instead.
-- No automatic rollover. Call `pool.reset()` from your own cron / time
-  loop if you want a periodic window.
-
-## License
-
-MIT
+Standard library only: `re`, `copy`, `dataclasses`. Nothing else.
