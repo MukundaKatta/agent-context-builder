@@ -12,12 +12,22 @@ requires-python = ">=3.10"
 keywords = ["agents", "llm", "prompt", "system-prompt", "context"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
+    "Typing :: Typed",
 ]
 
 [project.urls]
 Homepage = "https://github.com/MukundaKatta/agent-context-builder"
+Source = "https://github.com/MukundaKatta/agent-context-builder"
+Issues = "https://github.com/MukundaKatta/agent-context-builder/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+agent_context_builder = ["py.typed"]
